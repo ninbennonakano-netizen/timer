@@ -107,6 +107,12 @@ body.mono #bar.c,body.mono #bar.u{--go:color-mix(in srgb,var(--fg) 70%,var(--pan
 @keyframes ground{to{background-position:24.3px 0,0 0}}
 @keyframes wig{50%{transform:rotate(10deg)}}
 @media(prefers-reduced-motion:reduce){#bar.u.run *,#bar.u.run .b{animation:none}}
+/* 進行中は数字とバーだけ。タップ(.peek)か一時停止で操作を出す */
+body.run main{min-height:calc(100vh - 60px);min-height:calc(100svh - 60px);justify-content:center}
+body.run:not(.peek) main>:not(#time,#bar,#ready,#now.w){display:none!important}
+body.run.peek main>:not(#time,#bar,#ready,#now,#nxt,#wake,#ctl){display:none!important}
+body.run #time{font-size:clamp(80px,29vw,140px)}
+@media(orientation:landscape){body.run main{max-width:720px}body.run #time{font-size:min(30vh,140px)}}
 </style>
 </head><body>
 <main>
@@ -124,7 +130,7 @@ body.mono #bar.c,body.mono #bar.u{--go:color-mix(in srgb,var(--fg) 70%,var(--pan
 <div id="bar" aria-hidden="true"><div id="fill"></div><div id="ticks"></div><div id="pal"></div></div>
 <p id="wake" role="status" style="margin:0;text-align:center;font-size:13px;color:var(--sub)" hidden></p>
 <p id="said" aria-live="polite">白い線のところで声が流れます</p>
-<div class="row"><button id="start">開始</button><button id="reset">最初に戻す</button></div>
+<div class="row" id="ctl"><button id="start">開始</button><button id="reset">最初に戻す</button></div>
 <fieldset><legend>時間バーの種類</legend>
 <div class="row"><button data-b="h">横バー</button><button data-b="v">縦バー</button><button data-b="o">円</button></div>
 <div class="row" style="margin-top:8px"><button data-b="c" style="flex:1.4;padding:0 4px">キャンディ</button><button data-b="u">うさぎ</button><button data-b="s">いちご</button><button data-b="k">ケーキ</button></div></fieldset>
@@ -149,6 +155,7 @@ body.mono #bar.c,body.mono #bar.u{--go:color-mix(in srgb,var(--fg) 70%,var(--pan
 <ul><li id="when" style="display:list-item" hidden></li><li style="display:list-item">通知を止めましたか？（おやすみモードか機内モード）</li>
 <li style="display:list-item">音量は上げましたか？（マナーモードも確認）</li>
 <li style="display:list-item">自動ロックは「なし」にしましたか？</li></ul>
+<p style="margin:0 0 12px;font-size:13px;color:var(--sub)">開始後は数字とバーだけになります。画面をタップすると停止ボタンが出ます。</p>
 <div class="row"><button id="back">戻る</button><button id="ok">確認して開始</button></div></dialog>
 </main>
 <script>
@@ -187,14 +194,19 @@ function draw(){const c=plan[i],s=Math.ceil(left),h=Math.floor(s/3600),m=Math.fl
   $('#now').textContent=done?(mode==='one'?'終了':'すべて終了'):wait?`${c.n} の開始まで`:c.n;
   $('#time').textContent=(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0');
   $('#nxt').textContent=mode==='one'?'':done?'お疲れさまでした':plan[i+1]?`次は ${plan[i+1].n}（${plan[i+1].m}分）`:'これで最後です';
-  const r=wait?1:left/total;$('#bar').style.setProperty('--r',r);if(bar==='s')$('#pal').querySelectorAll('span').forEach((e,k)=>e.style.opacity=Math.max(.1,Math.min(1,r*10-k)));
+  $('#now').classList.toggle('w',wait);const r=wait?1:left/total;$('#bar').style.setProperty('--r',r);if(bar==='s')$('#pal').querySelectorAll('span').forEach((e,k)=>e.style.opacity=Math.max(.1,Math.min(1,r*10-k)));
   $('#fill').style.setProperty('--c',!wait&&left<=Math.min(60,total/8)?'var(--end)':r<=.25?'var(--warn)':'var(--go)')}
 function times(){const now=Date.now();let t=now;
   if(started&&!done)t=wait?(id?end:at(plan[i],now)):(id?end-plan[i].m*60000:now-(plan[i].m*60-left)*1000);
   document.querySelectorAll('#list time').forEach((el,k)=>{if(started&&!done){if(k<i)return;if(k>i)t=at(plan[k],t)}else t=at(plan[k],t);
     el.textContent='予定 '+hm(new Date(t));t+=plan[k].m*60000})}
+let peeking=0;
+document.addEventListener('click',e=>{const b=document.body.classList;if(!id||!b.contains('run')||e.target.closest('button,dialog'))return;
+  clearTimeout(peeking);if(b.toggle('peek'))peeking=setTimeout(()=>b.remove('peek'),5000)});
 function ui(){$('#ticks').innerHTML=marks(plan[i].m).map(k=>`<i style="--x:${k/plan[i].m}"></i>`).join('');
   chips();$('#bar').classList.toggle('run',!!id);
+  const running=started&&!done,b=document.body.classList;if(running&&!b.contains('run'))scrollTo(0,0);
+  b.toggle('run',running);clearTimeout(peeking);b.toggle('peek',running&&!id);
   document.querySelectorAll('#list li').forEach((li,k)=>li.classList.toggle('now',started&&!done&&k===i));
   $('#start').textContent=id?'一時停止':done?'もう一度':started?'再開':'開始';
   $('#modes').disabled=$('#single').disabled=$('#plan').disabled=$('#ints').disabled=$('#manage').disabled=$('#test-set').disabled=started&&!done;
