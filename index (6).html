@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>声でおしらせタイマー</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="声タイマー"><meta name="theme-color" content="#0f8b6f">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px -apple-system,sans-serif}[hidden]{display:none!important}</style>
+<style>
+/* layout: 1列。大きな残り時間 → 削れるバー → 操作 → 設定 */
+:root{--bg:#eef2f6;--panel:#fff;--fg:#15202e;--sub:#5b6878;--line:#d5dde7;--go:#0f8b6f;--warn:#ffd60a;--end:#d0393f;--on:#15202e;--onfg:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f151d;--panel:#19222e;--fg:#e8eef5;--sub:#99a7b8;--line:#2d3a4a;--go:#2bbf9a;--warn:#ffd60a;--end:#ff6469;--on:#e8eef5;--onfg:#0f151d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f151d;--panel:#19222e;--fg:#e8eef5;--sub:#99a7b8;--line:#2d3a4a;--go:#2bbf9a;--warn:#ffd60a;--end:#ff6469;--on:#e8eef5;--onfg:#0f151d;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:440px;margin:0 auto;padding-block:20px 32px;display:flex;flex-direction:column;gap:18px}
+h1{font-size:15px;margin:0;color:var(--sub);font-weight:600;text-align:center}
+#time{font-size:clamp(72px,26vw,120px);font-weight:700;text-align:center;font-variant-numeric:tabular-nums;line-height:1}
+#bar{position:relative;height:96px;border-radius:14px;background:var(--panel);border:2px solid var(--line);overflow:hidden}
+#fill{position:absolute;inset:0;transform-origin:left;background:var(--go)}
+#ticks i{position:absolute;top:0;bottom:0;width:2px;background:var(--bg);opacity:.8}
+#said{min-height:1.6em;text-align:center;color:var(--sub);margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button,input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:48px}
+button{flex:1;font-weight:600;cursor:pointer;padding:0 10px}
+button[aria-pressed="true"],#start{background:var(--on);color:var(--onfg);border-color:var(--on)}
+#start{flex:2;font-size:20px;min-height:64px}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{font-size:13px;color:var(--sub);margin-bottom:6px;padding:0}
+input{width:5em;text-align:center}
+label.c{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px}
+small{color:var(--sub);line-height:1.7}
+ol{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:8px}
+#list li{flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--line)}
+li{display:flex;gap:8px;align-items:center}
+.at{flex-basis:100%;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--sub)}
+.at .t{width:7.6em;flex:none;min-height:44px;text-align:center}
+.at button.clr{flex:none;min-height:44px}
+li input{min-width:0;text-align:left;padding:0 10px}
+li .n{flex:1;width:0}li .m{width:4em;text-align:center;padding:0}
+li button{flex:0 0 48px}
+li.now input{border:2px solid var(--go)}
+li time{margin-left:auto;font-variant-numeric:tabular-nums}
+#now{margin:0;text-align:center;font-size:28px;font-weight:700}
+#nxt{margin:-10px 0 0;text-align:center;color:var(--sub)}
+select{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:48px;width:100%;padding:0 10px}
+dialog{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(360px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 8px;font-size:18px}dialog ul{margin:0 0 16px;padding-left:1.2em;line-height:1.9}
+#ok{background:var(--on);color:var(--onfg);border-color:var(--on)}
+#fill{transform:scaleX(var(--r,1));background:var(--c,var(--go))}
+#ticks i{left:calc(var(--x)*100%)}
+#bar.v{height:240px;width:130px;align-self:center}
+#bar.v #fill{transform-origin:bottom;transform:scaleY(var(--r,1))}
+#bar.v #ticks i{left:0;right:0;width:auto;top:auto;height:2px;bottom:calc(var(--x)*100%)}
+#bar.o{height:240px;width:240px;border-radius:50%;align-self:center}
+#bar.o #fill{transform:none;background:conic-gradient(var(--c,var(--go)) calc(var(--r,1)*360deg),transparent 0)}
+#bar.o #ticks i{left:calc(50% - 1px);top:0;bottom:50%;transform-origin:bottom;transform:rotate(calc(var(--x)*360deg))}
+#pal{display:none}
+#bar.c{--go:#f0609e;border-radius:99px}
+#bar.c #fill{border-radius:99px;background:repeating-linear-gradient(45deg,rgba(255,255,255,.4) 0 12px,transparent 12px 24px),var(--c,var(--go))}
+#bar.u{--go:#7cc576;height:132px}
+#bar.u #fill{transform:none;top:74%;right:calc((1 - var(--r,1))*0%);width:calc(var(--r,1)*100%);background:var(--c,var(--go))}
+#bar.u #ticks i{top:74%}
+#bar.u #pal{display:block;position:absolute;inset:0;font-size:44px;line-height:1}
+#pal .g{position:absolute;left:6px;bottom:24px}
+#pal .b{position:absolute;bottom:24px;left:calc(40px + var(--r,1)*(100% - 96px))}
+#bar.s{height:150px}
+#bar.s #fill,#bar.s #ticks{display:none}
+#bar.s #pal{display:grid;grid-template-columns:repeat(5,1fr);place-items:center;height:100%;font-size:40px}
+#bar.k{height:140px}
+#bar.k #ticks{display:none}
+#bar.k #fill{transform:none;top:30px;bottom:18px;right:auto;width:calc(var(--r,1)*(100% - 70px));
+  background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2248%22%20height%3D%2290%22%20viewBox%3D%220%200%2048%2090%22%3E%3Crect%20y%3D%2230%22%20width%3D%2248%22%20height%3D%2260%22%20fill%3D%22%23f7cf7d%22/%3E%3Crect%20y%3D%2250%22%20width%3D%2248%22%20height%3D%2214%22%20fill%3D%22%23fffaf2%22/%3E%3Cellipse%20cx%3D%2214%22%20cy%3D%2257%22%20rx%3D%228%22%20ry%3D%225%22%20fill%3D%22%23ef5b66%22/%3E%3Cellipse%20cx%3D%2214%22%20cy%3D%2257%22%20rx%3D%223.5%22%20ry%3D%222%22%20fill%3D%22%23ffc2c6%22/%3E%3Cellipse%20cx%3D%2237%22%20cy%3D%2257%22%20rx%3D%227%22%20ry%3D%225%22%20fill%3D%22%23ef5b66%22/%3E%3Cellipse%20cx%3D%2237%22%20cy%3D%2257%22%20rx%3D%223%22%20ry%3D%222%22%20fill%3D%22%23ffc2c6%22/%3E%3Cg%20fill%3D%22%23e3ac55%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2246%22%20r%3D%221.3%22/%3E%3Ccircle%20cx%3D%2230%22%20cy%3D%2244%22%20r%3D%221.3%22/%3E%3Ccircle%20cx%3D%2222%22%20cy%3D%2272%22%20r%3D%221.3%22/%3E%3Ccircle%20cx%3D%2242%22%20cy%3D%2278%22%20r%3D%221.3%22/%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2280%22%20r%3D%221.3%22/%3E%3C/g%3E%3Crect%20y%3D%2284%22%20width%3D%2248%22%20height%3D%226%22%20fill%3D%22%23d99a48%22/%3E%3Cpath%20d%3D%22M0%2028H48V39Q44%2046%2040%2039Q36%2036%2032%2039Q28%2050%2023%2039Q19%2035%2015%2039Q11%2044%207%2039Q3%2036%200%2039Z%22%20fill%3D%22%23fffaf2%22%20stroke%3D%22%23f3dcc4%22%20stroke-width%3D%221%22/%3E%3Crect%20y%3D%2227%22%20width%3D%2248%22%20height%3D%226%22%20fill%3D%22%23fffaf2%22/%3E%3Cpath%20d%3D%22M11%2029Q10%2020%2019%2021Q20%2015%2026%2019Q36%2017%2036%2029Z%22%20fill%3D%22%23fffaf2%22%20stroke%3D%22%23ecd3b8%22%20stroke-width%3D%221.2%22/%3E%3Cpath%20d%3D%22M14%2011Q15%204%2024%206Q33%204%2034%2011Q33%2020%2024%2024Q15%2020%2014%2011Z%22%20fill%3D%22%23e8434f%22/%3E%3Cpath%20d%3D%22M17%207L22%206L24%201L26%206L31%207L24%2010Z%22%20fill%3D%22%234f9d4a%22/%3E%3Cg%20fill%3D%22%23ffe08a%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2213%22%20r%3D%221%22/%3E%3Ccircle%20cx%3D%2228%22%20cy%3D%2213%22%20r%3D%221%22/%3E%3Ccircle%20cx%3D%2224%22%20cy%3D%2217%22%20r%3D%221%22/%3E%3C/g%3E%3C/svg%3E") left bottom/48px 90px repeat-x;border-radius:10px 0 0 10px}
+#bar.k #fill::after{content:"";position:absolute;top:26px;bottom:0;right:-9px;width:18px;
+  background:radial-gradient(circle,var(--panel) 11px,transparent 12px) center/18px 25px repeat-y}
+#bar.k::after{content:"";position:absolute;left:8px;right:8px;bottom:8px;height:10px;border-radius:99px;background:var(--c,var(--go))}
+#bar.k #pal{display:block;position:absolute;inset:0}
+#pal .e{position:absolute;bottom:20px;left:calc(var(--r,1)*(100% - 70px) + 4px);font-size:60px;line-height:1}
+#bar.k.run .e{animation:munch .6s ease-in-out infinite}
+@keyframes munch{50%{transform:translateX(-7px) scale(1.08,.9) rotate(-8deg)}}
+@media(prefers-reduced-motion:reduce){#bar.k.run .e{animation:none}}
+body.mono{--go:color-mix(in srgb,var(--fg) 70%,var(--panel));--warn:color-mix(in srgb,var(--fg) 38%,var(--panel));--end:var(--fg)}
+body.mono{--bg:#f1f1f1;--panel:#fff;--fg:#1c1c1c;--sub:#5f5f5f;--line:#d6d6d6;--on:#1c1c1c;--onfg:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) body.mono{--bg:#141414;--panel:#222;--fg:#eee;--sub:#aaa;--line:#3a3a3a;--on:#eee;--onfg:#141414}}
+:root[data-theme="dark"] body.mono{--bg:#141414;--panel:#222;--fg:#eee;--sub:#aaa;--line:#3a3a3a;--on:#eee;--onfg:#141414}
+body.mono main{filter:grayscale(1)}
+body.mono #bar.c,body.mono #bar.u{--go:color-mix(in srgb,var(--fg) 70%,var(--panel))}
+#list.seq .at label,#list.seq .at .t,#list.seq .at .clr{display:none}
+#pal svg.b{width:88px;height:81px;bottom:25px;left:calc(40px + var(--r,1)*(100% - 130px));overflow:visible}
+#bar.u.run .b{animation:hop .5s ease-in-out infinite}
+#bar.u .b .ear,#bar.u .b .ear2,#bar.u .b .leg{transform-box:fill-box}
+#bar.u .b .ear,#bar.u .b .ear2{transform-origin:0 100%}
+#bar.u.run .ear,#bar.u.run .ear2{animation:flap .5s ease-in-out infinite}
+#bar.u .b .back{transform-origin:0 20%}#bar.u .b .front{transform-origin:100% 0}
+#bar.u.run .back{animation:kick .5s ease-in-out infinite}
+#bar.u.run .front{animation:reach .5s ease-in-out infinite}
+#bar.u #fill{background:repeating-linear-gradient(115deg,rgba(255,255,255,.35) 0 6px,transparent 6px 22px),var(--c,var(--go))}
+#bar.u.run #fill{animation:ground .5s linear infinite}
+#bar.u.run .g{animation:wig 1.2s ease-in-out infinite}
+@keyframes hop{50%{transform:translateY(-14px) rotate(-6deg)}}
+#bar.u .b .scarf{transform-box:fill-box;transform-origin:0 50%}
+#bar.u.run .scarf{animation:flap .25s ease-in-out infinite}
+@keyframes flap{50%{transform:rotate(16deg)}}
+@keyframes kick{50%{transform:rotate(-22deg)}}
+@keyframes reach{50%{transform:rotate(30deg)}}
+@keyframes ground{to{background-position:24.3px 0,0 0}}
+@keyframes wig{50%{transform:rotate(10deg)}}
+@media(prefers-reduced-motion:reduce){#bar.u.run *,#bar.u.run .b{animation:none}}
+/* 進行中は数字とバーだけ。タップ(.peek)か一時停止で操作を出す */
+body.run main{min-height:calc(100vh - 60px);min-height:calc(100svh - 60px);justify-content:center}
+body.run:not(.peek) main>:not(#time,#bar,#ready,#now.w){display:none!important}
+body.run.peek main>:not(#time,#bar,#ready,#now,#nxt,#wake,#ctl){display:none!important}
+body.run #time{font-size:clamp(80px,29vw,140px)}
+@media(orientation:landscape){body.run main{max-width:720px}body.run #time{font-size:min(30vh,140px)}}
+#list li{column-gap:6px}#list li>button{flex:0 0 40px;padding:0}
+.at label{white-space:nowrap}
+button:disabled{opacity:.35}
+.at time{white-space:nowrap}
+#flash{position:fixed;inset:0;background:#ff9f1a;opacity:0;pointer-events:none;z-index:20}
+body.mono #flash{background:#777}
+#flash.go{animation:glow 2s ease-in-out 3}
+@keyframes glow{50%{opacity:.75}}
+#list li>button.grip{touch-action:none;cursor:grab;font-size:22px;color:var(--sub);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#list li.drag{position:relative;z-index:5;background:var(--bg);opacity:.9;box-shadow:0 6px 16px rgba(0,0,0,.25);border-radius:10px}
+#list li.before{box-shadow:0 -4px 0 var(--go)}#list li.after{box-shadow:0 4px 0 var(--go)}
+.stp{display:grid;grid-template-columns:4em 30px;grid-template-rows:24px 24px;flex:none;gap:0 2px}
+.stp input{grid-row:1/3;width:4em!important;height:48px}
+.stp button{flex:none!important;min-height:0!important;height:24px;width:30px;padding:0!important;font-size:12px;line-height:1;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.stp input::-webkit-inner-spin-button,.stp input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.stp input{-moz-appearance:textfield}
+</style>
+<div id="flash" aria-hidden="true"></div>
+</head><body>
+<main>
+<h1>模擬テスト進行タイマー</h1>
+<fieldset id="modes"><legend>使い方</legend>
+<div class="row"><button data-mode="one">1回だけ</button><button data-mode="list">時間割</button><button data-mode="time">時刻指定</button><button data-mode="up">カウントアップ</button></div></fieldset>
+<fieldset id="single"><legend>タイマーの長さ</legend>
+<div class="row"><button data-m="3">3分</button><button data-m="10">10分</button><button data-m="30">30分</button><button data-m="50">50分</button></div>
+<div class="row" style="margin-top:8px;align-items:center"><input id="onem" type="number" inputmode="numeric" min="1" max="300" aria-label="分"><span>分（自由に入力）</span></div></fieldset>
+<fieldset id="upset" hidden><legend>カウントアップ（0:00から数えて声で知らせます）</legend>
+<div style="font-size:13px;color:var(--sub);margin-bottom:6px">何分ごとに知らせるか</div>
+<div class="row"><button data-u="5">5分</button><button data-u="10">10分</button><button data-u="15">15分</button><button data-u="30">30分</button></div>
+<div class="row" style="margin-top:8px;align-items:center"><input id="upe" type="number" inputmode="numeric" min="1" max="180" aria-label="知らせる間隔（分）"><span>分ごと（自由に入力）</span></div>
+<div style="font-size:13px;color:var(--sub);margin:14px 0 6px">目標の時間（なくてもOK。バーが目標に向かって進みます）</div>
+<div class="row" style="align-items:center"><input id="upg" type="number" inputmode="numeric" min="0" max="600" aria-label="目標（分）"><span>分（0なら目標なし）</span></div></fieldset>
+<fieldset id="test-set"><legend>模擬テストを選ぶ</legend>
+<select id="set" aria-label="模擬テストを選ぶ"></select></fieldset>
+<p id="now"></p>
+<div id="time" role="timer"></div>
+<p id="nxt"></p>
+<div id="bar" aria-hidden="true"><div id="fill"></div><div id="ticks"></div><div id="pal"></div></div>
+<p id="wake" role="status" style="margin:0;text-align:center;font-size:13px;color:var(--sub)" hidden></p>
+<p id="said" aria-live="polite">白い線のところで声が流れます</p>
+<div class="row" id="ctl"><button id="start">開始</button><button id="reset">最初に戻す</button></div>
+<fieldset><legend>時間バーの種類</legend>
+<div class="row"><button data-b="h">横バー</button><button data-b="v">縦バー</button><button data-b="o">円</button></div>
+<div class="row" style="margin-top:8px"><button data-b="c" style="flex:1.4;padding:0 4px">キャンディ</button><button data-b="u">うさぎ</button><button data-b="s">いちご</button><button data-b="k">ケーキ</button></div></fieldset>
+<fieldset><legend>画面の色</legend>
+<div class="row"><button data-c="0">カラー</button><button data-c="1">モノクロ</button></div></fieldset>
+<fieldset id="manage"><legend>模擬テストの名前（書きかえるとすぐ反映されます）</legend>
+<input id="sname" style="width:100%;text-align:left;padding:0 10px">
+<div class="row" style="margin-top:8px"><button id="snew">＋ 新しく作る</button><button id="sdel">削除</button></div></fieldset>
+<fieldset id="plan"><legend>時間割（右の数字は分。開始時刻を入れると、その時刻に自動で始まります。空欄なら前が終わってすぐ）</legend>
+<ol id="list"></ol><div class="row"><button id="add">＋ 行を追加</button></div>
+<p id="state" role="status" style="margin:12px 0 6px;text-align:center;font-size:13px"></p>
+<div class="row"><button id="keep">保存</button><button id="undo">元に戻す</button></div></fieldset>
+<fieldset id="ints"><legend>何分ごとに読み上げるか</legend>
+<div class="row" style="margin-bottom:12px"><button data-e="0">なし</button><button data-e="1">1分ごと</button><button data-e="5">5分ごと</button><button data-e="10">10分ごと</button></div>
+<div style="font-size:13px;color:var(--sub);margin-bottom:6px">指定した残り時間でも読み上げる（いくつでも）</div>
+<div class="row" id="chips" style="display:grid;grid-template-columns:repeat(4,1fr)"></div>
+<div class="row" style="margin-top:8px;align-items:center"><input id="other" type="number" inputmode="numeric" min="1" max="299" aria-label="ほかの分数"><span>分</span><button id="addat">追加</button></div></fieldset>
+<fieldset><legend>知らせ方</legend>
+<div class="row"><button data-n="voice">声</button><button data-n="light">画面の光</button><button data-n="both">両方</button></div></fieldset>
+<fieldset><legend>声の種類</legend><select id="voice" aria-label="声の種類"></select></fieldset>
+<fieldset><legend>声の高さ</legend><div class="row"><button data-p="0.7">低め</button><button data-p="1">ふつう</button><button data-p="1.3">高め</button></div></fieldset>
+<fieldset><legend>話す速さ</legend><div class="row"><button data-r="0.8">ゆっくり</button><button data-r="1">ふつう</button><button data-r="1.2">はやめ</button></div></fieldset>
+<button id="test">知らせ方をテストする</button>
+<small>開始と終了は必ずおしらせします。画面は点けたまま使ってください。</small>
+<dialog id="ready" aria-labelledby="rh"><h2 id="rh">開始前の確認</h2>
+<ul><li id="when" style="display:list-item" hidden></li><li style="display:list-item">通知を止めましたか？（おやすみモードか機内モード）</li>
+<li style="display:list-item">音量は上げましたか？（マナーモードも確認）</li>
+<li style="display:list-item">自動ロックは「なし」にしましたか？</li></ul>
+<p style="margin:0 0 12px;font-size:13px;color:var(--sub)">開始後は数字とバーだけになります。画面をタップすると停止ボタンが出ます。</p>
+<div class="row"><button id="back">戻る</button><button id="ok">確認して開始</button></div></dialog>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let plan=[{n:'国語',m:50},{n:'休憩',m:10},{n:'数学',m:50},{n:'休憩',m:10},{n:'英語',m:50}],step=10;
+try{const s=JSON.parse(localStorage.getItem('mt'));if(s&&s.plan.length){plan=s.plan;step=s.step}}catch(e){}
+let sets=[{name:'模擬テスト1',plan,step}],cur=0;
+try{const s=JSON.parse(localStorage.getItem('mts'));if(s&&s.sets.length){sets=s.sets;cur=sets[s.cur]?s.cur:0;({plan,step}=sets[cur])}}catch(e){}
+let i=0,left=plan[0].m*60,end=0,id=0,started=false,done=false,lock=null,next=[],wait=false;
+// x.t("HH:MM")があればその時刻、過ぎていればすぐ始める
+let up={every:10,goal:0},acc=0,t0=0,lastMin=0,goalSaid=false;
+try{Object.assign(up,JSON.parse(localStorage.getItem('mtu')))}catch(e){}
+let mode=plan.some(x=>x.t)?'time':'list',one={m:10,step:{every:0,at:[5,1]}};
+try{mode=localStorage.getItem('mtm')||mode;Object.assign(one,JSON.parse(localStorage.getItem('mt1')))}catch(e){}
+const fmt=m=>m<60?`${m}分です。`:m%60?`${Math.floor(m/60)}時間${m%60}分です。`:`${m/60}時間です。`;
+const elapsed=()=>acc+(id?(Date.now()-t0)/1000:0);
+function drawUp(){const el=elapsed(),s=Math.floor(el),h=Math.floor(s/3600),m=Math.floor(s/60)%60;
+  $('#now').textContent='経過時間';$('#now').classList.remove('w');
+  $('#time').textContent=(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0');$('#time').style.fontSize=h?'clamp(56px,19vw,96px)':'';
+  $('#nxt').textContent=up.goal?`目標 ${up.goal}分`:`${up.every}分ごとに声でお知らせ`;
+  const g=(up.goal||up.every)*60,p=up.goal?Math.min(1,el/g):(el%g)/g,r=['u','k','s'].includes(bar)?1-p:p;
+  $('#bar').style.setProperty('--r',r);if(bar==='s')$('#pal').querySelectorAll('span').forEach((e,k)=>e.style.opacity=Math.max(.1,Math.min(1,r*10-k)));
+  $('#fill').style.setProperty('--c',up.goal&&p>=1?'var(--warn)':'var(--go)')}
+function tickUp(){const el=elapsed(),mins=Math.floor(el/60);let msg='';
+  if(up.goal&&!goalSaid&&el>=up.goal*60){goalSaid=true;lastMin=Math.max(lastMin,mins);msg='目標の'+fmt(up.goal)}
+  else if(mins>lastMin){lastMin=mins;if(mins%up.every===0)msg=fmt(mins)}
+  if(msg)say(msg);drawUp()}
+function goUp(){if(id){acc=elapsed();stop();say('一時停止します');ui();return}
+  const fresh=!started;started=true;t0=Date.now();lastMin=Math.floor(acc/60);goalSaid=up.goal>0&&acc>=up.goal*60;
+  id=setInterval(tick,200);awake();say(fresh?`カウントアップを開始します。${up.every}分ごとにお知らせします。`:'再開します');ui()}
+function upui(){document.querySelectorAll('[data-u]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.u===up.every));
+  $('#upe').value=up.every;$('#upg').value=up.goal;try{localStorage.setItem('mtu',JSON.stringify(up))}catch(e){}}
+function setUp(k,v){up[k]=k==='every'?Math.min(180,Math.max(1,Math.round(v)||1)):Math.min(600,Math.max(0,Math.round(v)||0));upui();reset()}
+document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>setUp('every',+b.dataset.u));
+$('#upe').onchange=e=>setUp('every',+e.target.value);$('#upg').onchange=e=>setUp('goal',+e.target.value);
+stepper($('#upe'));stepper($('#upg'));
+function at(x,base){if(mode!=='time'||!x.t)return base;const d=new Date(base),[h,m]=x.t.split(':');d.setHours(+h,+m,0,0);return Math.max(base,d.getTime())}
+const rest=x=>x.n.includes('休憩');
+let vo={name:'',p:1,r:1};
+try{Object.assign(vo,JSON.parse(localStorage.getItem('mtv')))}catch(e){}
+const jaVoices=()=>'speechSynthesis'in window?speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang)):[];
+function voices(){const s=$('#voice');s.innerHTML='';s.add(new Option('標準の声',''));
+  jaVoices().forEach(v=>s.add(new Option(v.name,v.voiceURI)));s.value=vo.name;if(s.selectedIndex<0)s.value=''}
+function vui(){document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===vo.p));
+  document.querySelectorAll('[data-r]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===vo.r));
+  try{localStorage.setItem('mtv',JSON.stringify(vo))}catch(e){}}
+const marks=m=>{const c=cfg(),a=new Set(c.at);if(c.every)for(let k=c.every;k<m;k+=c.every)a.add(k);return [...a].filter(k=>k<m).sort((x,y)=>y-x)};
+// step = {every:○分ごと(0はなし), at:[指定した分数]}。以前の保存内容は変換する
+function cfg(){if(Array.isArray(step))step={every:0,at:step};else if(typeof step!=='object')step=step?{every:step,at:[1]}:{every:0,at:[5,1]};return step}
+function chips(){const c=cfg(),on=c.at,el=$('#chips');el.innerHTML='';
+  document.querySelectorAll('[data-e]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.e===c.every));
+  [...new Set([40,30,20,15,10,5,3,1,...on])].sort((a,b)=>b-a).forEach(k=>{const b=document.createElement('button');
+    b.textContent=k+'分';b.setAttribute('aria-pressed',on.includes(k));
+    b.onclick=()=>{step={every:c.every,at:on.includes(k)?on.filter(x=>x!==k):[...on,k]};ui()};el.append(b)})}
+const opening=x=>mode==='one'?`タイマーを開始します。${x.m}分です。`:rest(x)?`${x.n}です。${x.m}分間です。`:`${x.n}を始めてください。時間は${x.m}分です。`;
+let how='voice';try{how=localStorage.getItem('mtn')||how}catch(e){}
+function flash(){const f=$('#flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go')}
+function say(t){const quiet=how==='light';$('#said').textContent=(quiet?'💡 ':'🔊 ')+t;
+  if(how!=='voice'&&!/^(一時停止|再開)/.test(t))flash();
+  if(quiet){if('speechSynthesis'in window)speechSynthesis.cancel();return}if(!('speechSynthesis'in window)){$('#said').textContent=t+'（このブラウザは音声に対応していません）';return}
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';const v=jaVoices().find(v=>v.voiceURI===vo.name);if(v)u.voice=v;u.pitch=vo.p;u.rate=vo.r;speechSynthesis.speak(u)}
+const hm=d=>d.getHours()+':'+String(d.getMinutes()).padStart(2,'0');
+function draw(){if(mode==='up')return drawUp();const c=plan[i],s=Math.ceil(left),h=Math.floor(s/3600),m=Math.floor(s/60)%60,total=c.m*60;
+  $('#now').textContent=done?(mode==='one'?'終了':'すべて終了'):wait?`${c.n} の開始まで`:c.n;
+  $('#time').textContent=(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0');
+  $('#nxt').textContent=mode==='one'?'':done?'お疲れさまでした':plan[i+1]?`次は ${plan[i+1].n}（${plan[i+1].m}分）`:'これで最後です';
+  $('#now').classList.toggle('w',wait);const r=wait?1:left/total;$('#bar').style.setProperty('--r',r);if(bar==='s')$('#pal').querySelectorAll('span').forEach((e,k)=>e.style.opacity=Math.max(.1,Math.min(1,r*10-k)));
+  $('#fill').style.setProperty('--c',!wait&&left<=Math.min(60,total/8)?'var(--end)':r<=.25?'var(--warn)':'var(--go)')}
+function times(){const now=Date.now();let t=now;
+  if(started&&!done)t=wait?(id?end:at(plan[i],now)):(id?end-plan[i].m*60000:now-(plan[i].m*60-left)*1000);
+  document.querySelectorAll('#list time').forEach((el,k)=>{if(started&&!done){if(k<i)return;if(k>i)t=at(plan[k],t)}else t=at(plan[k],t);
+    el.textContent='予定 '+hm(new Date(t));t+=plan[k].m*60000})}
+let peeking=0;
+document.addEventListener('click',e=>{const b=document.body.classList;if(!id||!b.contains('run')||e.target.closest('button,dialog'))return;
+  clearTimeout(peeking);if(b.toggle('peek'))peeking=setTimeout(()=>b.remove('peek'),5000)});
+function ui(){$('#ticks').innerHTML=mode==='up'?'':marks(plan[i].m).map(k=>`<i style="--x:${k/plan[i].m}"></i>`).join('');
+  chips();$('#bar').classList.toggle('run',!!id);
+  const running=started&&!done,b=document.body.classList;if(running&&!b.contains('run'))scrollTo(0,0);
+  b.toggle('run',running);clearTimeout(peeking);b.toggle('peek',running&&!id);
+  document.querySelectorAll('#list li').forEach((li,k)=>li.classList.toggle('now',started&&!done&&k===i));
+  $('#start').textContent=id?'一時停止':done?'もう一度':started?'再開':'開始';
+  $('#modes').disabled=$('#upset').disabled=$('#single').disabled=$('#plan').disabled=$('#ints').disabled=$('#manage').disabled=$('#test-set').disabled=started&&!done;
+  if(mode==='one'){one={m:plan[0].m,step};try{localStorage.setItem('mt1',JSON.stringify(one))}catch(e){}}
+  else if(mode!=='up')mark();times();draw()}
+function save(){try{localStorage.setItem('mts',JSON.stringify({sets,cur}))}catch(e){}}
+let armed=0;
+function disarm(){clearTimeout(armed);armed=0;$('#sdel').textContent='削除'}
+function names(){const el=$('#set');el.innerHTML='';sets.forEach((x,k)=>el.add(new Option(x.name,k)));el.value=cur;$('#sname').value=sets[cur].name;$('#sdel').disabled=sets.length<2}
+// 保存前の変更は draft に控え、「保存」で確定する
+const copy=o=>JSON.parse(JSON.stringify({plan:o.plan,step:o.step}));
+function key(o){let c=o.step;if(Array.isArray(c))c={every:0,at:c};else if(typeof c!=='object')c=c?{every:c,at:[1]}:{every:0,at:[5,1]};
+  return JSON.stringify([o.plan.map(x=>[x.n,x.m,x.t||'']),c.every,[...c.at].sort((a,b)=>a-b)])}
+function mark(){const x=sets[cur],dirty=key({plan,step})!==key(x);if(dirty)x.draft=copy({plan,step});else delete x.draft;save();
+  $('#keep').disabled=$('#undo').disabled=!dirty;$('#keep').textContent='保存';
+  $('#state').textContent=dirty?'● まだ保存していない変更があります':'✓ 保存済み';$('#state').style.color=dirty?'var(--end)':'var(--sub)'}
+$('#keep').onclick=()=>{Object.assign(sets[cur],copy({plan,step}));delete sets[cur].draft;ui();$('#state').textContent=`✓ 「${sets[cur].name}」を保存しました`};
+$('#undo').onclick=()=>{delete sets[cur].draft;load()};
+function load(){disarm();const single=mode==='one',upm=mode==='up';
+  if(upm){plan=[{n:'カウントアップ',m:1}];step={every:0,at:[]};upui()}else if(single){plan=[{n:'タイマー',m:one.m}];step=one.step;$('#onem').value=one.m}else({plan,step}=copy(sets[cur].draft||sets[cur]));
+  $('#single').hidden=!single;$('#test-set').hidden=$('#manage').hidden=$('#plan').hidden=single||upm;$('#upset').hidden=!upm;$('#ints').hidden=upm;
+  $('#plan legend').textContent=mode==='time'?'時間割と開始時刻（右の数字は分。時刻が空欄の科目は前が終わってすぐ）':'時間割（右の数字は分。上から順に自動で進みます）';
+  $('#list').className=mode==='time'?'':'seq';
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+  names();list();reset()}
+function open_(k){cur=k;load()}
+function setOne(m){one={m:Math.min(300,Math.max(1,Math.round(m)||1)),step};load()}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>setOne(+b.dataset.m));
+$('#onem').onchange=e=>setOne(+e.target.value);
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;try{localStorage.setItem('mtm',mode)}catch(e){}load()});
+$('#set').onchange=e=>open_(+e.target.value);
+$('#sname').onchange=e=>{sets[cur].name=e.target.value.trim()||'名前なし';names();save()};
+$('#snew').onclick=()=>{sets.push({name:'新しい模擬テスト',plan:plan.map(x=>({...x})),step});open_(sets.length-1);$('#sname').select()};
+$('#sdel').onclick=()=>{if(!armed){$('#sdel').textContent='もう一度押すと削除';armed=setTimeout(disarm,4000);return}
+  sets.splice(cur,1);open_(0)};
+// 開始時刻は行の位置に残し、科目と時間を移動する
+function move(from,to){if(to<0||to>=plan.length||from===to)return;const times=plan.map(x=>x.t);
+  plan.splice(to,0,...plan.splice(from,1));plan.forEach((x,k)=>x.t=times[k]||'');list();reset()}
+// ≡ をつまんで上下に動かす（指・マウス共通）。端に近づくと画面も送る
+function grip(li,k){const h=li.querySelector('.grip');let y0=null,to=k;
+  const clear=()=>[...$('#list').children].forEach(e=>e.classList.remove('before','after'));
+  h.onpointerdown=e=>{y0=e.pageY;to=k;h.setPointerCapture(e.pointerId);li.classList.add('drag')};
+  h.onpointermove=e=>{if(y0===null)return;li.style.transform=`translateY(${e.pageY-y0}px)`;
+    if(e.clientY<60)scrollBy(0,-10);else if(e.clientY>innerHeight-60)scrollBy(0,10);
+    const rows=[...$('#list').children];to=rows.filter((r,n)=>n!==k&&r.getBoundingClientRect().top+r.offsetHeight/2<e.clientY).length;
+    clear();if(to!==k)rows[to].classList.add(to<k?'before':'after')};
+  const end=ok=>{if(y0===null)return;y0=null;li.style.transform='';li.classList.remove('drag');clear();if(ok)move(k,to)};
+  h.onpointerup=()=>end(true);h.onpointercancel=()=>end(false);
+  h.onkeydown=e=>{const d={ArrowUp:-1,ArrowDown:1}[e.key];if(!d)return;e.preventDefault();move(k,k+d);$('#list').children[k+d]?.querySelector('.grip').focus()}}
+// 数字欄に ▲▼ を付ける（直接入力はそのまま）。押し続けると連続で増減する
+function stepper(inp){const w=document.createElement('span');w.className='stp';inp.before(w);w.append(inp);
+  const mk=(t,d,l)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-label',l);let t1=0,t2=0;
+    const go=()=>{const lo=inp.min===''?1:+inp.min,hi=+inp.max||999;inp.value=Math.min(hi,Math.max(lo,(Math.round(+inp.value)||lo)+d));inp.dispatchEvent(new Event('change'))};
+    const off=()=>{clearTimeout(t1);clearInterval(t2)};
+    b.onpointerdown=e=>{e.preventDefault();go();t1=setTimeout(()=>{t2=setInterval(go,90)},450)};
+    b.onpointerup=b.onpointerleave=b.onpointercancel=off;
+    b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
+    w.append(b);return b};
+  mk('▲',1,'1分増やす');mk('▼',-1,'1分減らす')}
+function list(){$('#list').innerHTML='';plan.forEach((x,k)=>{const li=document.createElement('li');
+  li.innerHTML=`<button class="grip" aria-label="並べ替え（つまんで移動）">≡</button><input class="n" id="n${k}" aria-label="科目名"><input class="m" id="m${k}" type="number" inputmode="numeric" min="1" max="300" aria-label="分"><button class="del" aria-label="この行を削除">×</button><div class="at"><label for="t${k}">開始</label><input class="t" id="t${k}" type="time"><button class="clr">消す</button><time></time></div>`;
+  const [n,m,t]=li.querySelectorAll('input');stepper(m);n.value=x.n;m.value=x.m;t.value=x.t||'';
+  t.onchange=()=>{x.t=t.value;reset()};
+  li.querySelector('.clr').onclick=()=>{t.value=x.t='';reset()};
+  n.onchange=()=>{x.n=n.value.trim()||'科目';reset()};
+  m.onchange=()=>{x.m=Math.min(300,Math.max(1,Math.round(+m.value)||1));m.value=x.m;reset()};
+  grip(li,k);
+  li.querySelector('.del').onclick=()=>{if(plan.length>1){plan.splice(k,1);list();reset()}};
+  $('#list').append(li)})}
+function wk(on){const w=$('#wake');w.hidden=!id;w.style.color=on?'var(--go)':'var(--end)';
+  w.textContent=on?'✓ 画面が消えないようにしています':'⚠ 画面が消える可能性があります。「自動ロック」を「なし」にしてください'}
+async function awake(){try{const l=await navigator.wakeLock.request('screen');if(!id){l.release();return}
+  lock=l;wk(true);l.addEventListener('release',()=>{if(lock===l)wk(false)})}catch(e){wk(false)}}
+function stop(){clearInterval(id);id=0;try{lock&&lock.release()}catch(e){}lock=null;$('#wake').hidden=true}
+function reset(){stop();acc=0;lastMin=0;goalSaid=false;i=0;left=plan[0].m*60;started=done=wait=false;if('speechSynthesis'in window)speechSynthesis.cancel();$('#said').textContent=mode==='up'?`${up.every}分ごとに声で知らせます`:'白い線のところで声が流れます';ui()}
+function tick(){if(mode==='up')return tickUp();const now=Date.now();let msg='',moved=false;
+  while(now>=end){const c=plan[i];moved=true;
+    if(wait){wait=false;end+=c.m*60000;next=marks(c.m);msg=opening(c);continue}
+    const bye=mode==='one'?'時間です。':rest(c)?`${c.n}は終わりです。`:`やめてください。${c.n}は終了です。`;
+    if(!plan[i+1]){stop();done=true;left=0;say(bye+(mode==='one'?'終了しました。':'すべて終了しました。'));ui();return}
+    i++;const x=plan[i],t=at(x,end);
+    if(t>end){wait=true;end=t;next=[];msg=bye+`次の${x.n}は${hm(new Date(t))}に始まります。`}
+    else{end+=x.m*60000;next=marks(x.m);msg=bye+opening(x)}}
+  left=(end-now)/1000;let hit=0;while(next.length&&left<=next[0]*60)hit=next.shift();
+  if(hit)msg=(moved?msg:'')+`残り${hit}分です。`;
+  if(msg)say(msg);if(moved)ui();else draw()}
+const go=()=>{if(mode==='up')return goUp();if(id){tick();if(!id)return;stop();say('一時停止します');ui();return}
+  if(done)reset();const fresh=!started;started=true;const now=Date.now();let msg=fresh?opening(plan[i]):'再開します';
+  if(fresh&&at(plan[i],now)>now)wait=true;
+  if(wait){end=at(plan[i],now);left=(end-now)/1000;next=[];msg=`${plan[i].n}は${hm(new Date(end))}に始まります。`;
+    if(end<=now){wait=false;left=plan[i].m*60;msg=opening(plan[i])}}
+  if(!wait){end=now+left*1000;next=marks(plan[i].m).filter(k=>k*60<left)}
+  id=setInterval(tick,200);awake();say(msg);ui()};
+$('#start').onclick=()=>{if(!started||done){const x=plan[0],now=Date.now(),t=at(x,now),w=$('#when');w.hidden=mode!=='time'||!x.t;
+    w.textContent=t>now?`${x.n}は${hm(new Date(t))}に自動で始まります。それまで画面を開いたままにしてください`:'指定の時刻を過ぎているので、すぐに始まります';
+    $('#ready').showModal()}else go()};
+$('#ok').onclick=()=>{$('#ready').close();go()};
+$('#back').onclick=()=>$('#ready').close();
+$('#reset').onclick=reset;
+$('#add').onclick=()=>{plan.push({n:'科目',m:50});list();reset()};
+document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{step={every:+b.dataset.e,at:cfg().at};ui()});
+$('#addat').onclick=()=>{const k=Math.round(+$('#other').value);if(k>0&&k<300){const c=cfg();if(!c.at.includes(k))step={every:c.every,at:[...c.at,k]};$('#other').value='';ui()}};
+$('#test').onclick=()=>say('残り5分です');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&id){awake();tick()}});
+setInterval(()=>{if(!id)times()},10000);
+$('#voice').onchange=e=>{vo.name=e.target.value;vui();say('残り5分です')};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{vo.p=+b.dataset.p;vui();say('残り5分です')});
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{vo.r=+b.dataset.r;vui();say('残り5分です')});
+if('speechSynthesis'in window)speechSynthesis.onvoiceschanged=voices;
+var bar='h';try{bar=localStorage.getItem('mtb')||'h'}catch(e){}
+function bui(){$('#bar').className=bar;
+  $('#pal').innerHTML=bar==='u'?'<span class="g">🥕</span><svg class="b" viewBox="0 0 96 88" aria-hidden="true"><g fill="#fffdf8" stroke="#6b5563" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><path class="leg back" d="M52 70C60 68 72 74 70 80C68 86 54 85 50 78Z"/><path d="M66 62C75 58 80 68 72 72C68 74 63 72 63 68Z"/><path d="M24 58C20 70 26 80 44 80C62 80 70 70 64 56Z"/><path class="leg front" d="M32 72C24 72 17 77 20 82C23 87 37 85 40 78Z"/><path d="M8 46C8 35 16 28 28 25C20 19 12 7 18 3C26 -1 36 11 40 23Q42 22.8 44 23C48 11 58 -1 66 3C72 7 64 19 56 25C68 28 76 35 76 46C76 60 64 67 42 67C20 67 8 60 8 46Z"/></g><path d="M28 21C23 18 19 10 21 8C25 7 31 14 33 21ZM56 21C61 18 65 10 63 8C59 7 53 14 51 21Z" fill="#ffc2d1"/><g fill="#3f2e3a"><ellipse cx="25" cy="44" rx="3" ry="4"/><ellipse cx="49" cy="44" rx="3" ry="4"/></g><g fill="#fff"><circle cx="26" cy="42.5" r="1.2"/><circle cx="50" cy="42.5" r="1.2"/></g><g fill="#ffb0c0"><ellipse cx="17" cy="53" rx="6" ry="3.8"/><ellipse cx="59" cy="53" rx="6" ry="3.8"/></g><path d="M32 50Q34.5 54 37 50Q39.500 54 42 50" fill="none" stroke="#3f2e3a" stroke-width="2" stroke-linecap="round"/><g fill="#ff6b6b" stroke="#6b5563" stroke-width="2" stroke-linejoin="round"><path class="scarf" d="M56 66C66 64 76 68 84 62C84 72 76 77 58 72Z"/><path d="M22 63C32 69 54 69 64 62L63 70C52 76 33 76 23 71Z"/></g></svg>':bar==='s'?'<span>🍓</span>'.repeat(10):bar==='k'?'<span class="e">🐻</span>':'';
+  $('#bar').classList.toggle('run',!!id);document.querySelectorAll('[data-b]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.b===bar))}
+document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{bar=b.dataset.b;bui();draw();try{localStorage.setItem('mtb',bar)}catch(e){}});
+let mono=0;try{mono=+localStorage.getItem('mtc')||0}catch(e){}
+function mui(){document.body.classList.toggle('mono',!!mono);document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.c===mono))}
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{mono=+b.dataset.c;mui();try{localStorage.setItem('mtc',mono)}catch(e){}});
+function nui(){document.querySelectorAll('[data-n]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n===how))}
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{how=b.dataset.n;nui();try{localStorage.setItem('mtn',how)}catch(e){}say('残り5分です')});
+nui();mui();bui();voices();vui();stepper($('#onem'));
+load();
+</script>
+<script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body></html>
