@@ -34,7 +34,7 @@ ol{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;g
 #list li{flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--line)}
 li{display:flex;gap:8px;align-items:center}
 .at{flex-basis:100%;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--sub)}
-.at .t{width:9em;flex:none;min-height:44px;text-align:center}
+.at .t{width:7.6em;flex:none;min-height:44px;text-align:center}
 .at button.clr{flex:none;min-height:44px}
 li input{min-width:0;text-align:left;padding:0 10px}
 li .n{flex:1;width:0}li .m{width:4em;text-align:center;padding:0}
@@ -113,15 +113,38 @@ body.run:not(.peek) main>:not(#time,#bar,#ready,#now.w){display:none!important}
 body.run.peek main>:not(#time,#bar,#ready,#now,#nxt,#wake,#ctl){display:none!important}
 body.run #time{font-size:clamp(80px,29vw,140px)}
 @media(orientation:landscape){body.run main{max-width:720px}body.run #time{font-size:min(30vh,140px)}}
+#list li{column-gap:6px}#list li>button{flex:0 0 40px;padding:0}
+.at label{white-space:nowrap}
+button:disabled{opacity:.35}
+.at time{white-space:nowrap}
+#flash{position:fixed;inset:0;background:#ff9f1a;opacity:0;pointer-events:none;z-index:20}
+body.mono #flash{background:#777}
+#flash.go{animation:glow 2s ease-in-out 3}
+@keyframes glow{50%{opacity:.75}}
+#list li>button.grip{touch-action:none;cursor:grab;font-size:22px;color:var(--sub);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#list li.drag{position:relative;z-index:5;background:var(--bg);opacity:.9;box-shadow:0 6px 16px rgba(0,0,0,.25);border-radius:10px}
+#list li.before{box-shadow:0 -4px 0 var(--go)}#list li.after{box-shadow:0 4px 0 var(--go)}
+.stp{display:grid;grid-template-columns:4em 30px;grid-template-rows:24px 24px;flex:none;gap:0 2px}
+.stp input{grid-row:1/3;width:4em!important;height:48px}
+.stp button{flex:none!important;min-height:0!important;height:24px;width:30px;padding:0!important;font-size:12px;line-height:1;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.stp input::-webkit-inner-spin-button,.stp input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.stp input{-moz-appearance:textfield}
 </style>
+<div id="flash" aria-hidden="true"></div>
 </head><body>
 <main>
 <h1>模擬テスト進行タイマー</h1>
 <fieldset id="modes"><legend>使い方</legend>
-<div class="row"><button data-mode="one">1回だけ</button><button data-mode="list">時間割</button><button data-mode="time">時刻指定</button></div></fieldset>
+<div class="row"><button data-mode="one">1回だけ</button><button data-mode="list">時間割</button><button data-mode="time">時刻指定</button><button data-mode="up">カウントアップ</button></div></fieldset>
 <fieldset id="single"><legend>タイマーの長さ</legend>
 <div class="row"><button data-m="3">3分</button><button data-m="10">10分</button><button data-m="30">30分</button><button data-m="50">50分</button></div>
 <div class="row" style="margin-top:8px;align-items:center"><input id="onem" type="number" inputmode="numeric" min="1" max="300" aria-label="分"><span>分（自由に入力）</span></div></fieldset>
+<fieldset id="upset" hidden><legend>カウントアップ（0:00から数えて声で知らせます）</legend>
+<div style="font-size:13px;color:var(--sub);margin-bottom:6px">何分ごとに知らせるか</div>
+<div class="row"><button data-u="5">5分</button><button data-u="10">10分</button><button data-u="15">15分</button><button data-u="30">30分</button></div>
+<div class="row" style="margin-top:8px;align-items:center"><input id="upe" type="number" inputmode="numeric" min="1" max="180" aria-label="知らせる間隔（分）"><span>分ごと（自由に入力）</span></div>
+<div style="font-size:13px;color:var(--sub);margin:14px 0 6px">目標の時間（なくてもOK。バーが目標に向かって進みます）</div>
+<div class="row" style="align-items:center"><input id="upg" type="number" inputmode="numeric" min="0" max="600" aria-label="目標（分）"><span>分（0なら目標なし）</span></div></fieldset>
 <fieldset id="test-set"><legend>模擬テストを選ぶ</legend>
 <select id="set" aria-label="模擬テストを選ぶ"></select></fieldset>
 <p id="now"></p>
@@ -136,20 +159,24 @@ body.run #time{font-size:clamp(80px,29vw,140px)}
 <div class="row" style="margin-top:8px"><button data-b="c" style="flex:1.4;padding:0 4px">キャンディ</button><button data-b="u">うさぎ</button><button data-b="s">いちご</button><button data-b="k">ケーキ</button></div></fieldset>
 <fieldset><legend>画面の色</legend>
 <div class="row"><button data-c="0">カラー</button><button data-c="1">モノクロ</button></div></fieldset>
-<fieldset id="manage"><legend>模擬テストの名前（書きかえると自動で登録されます）</legend>
+<fieldset id="manage"><legend>模擬テストの名前（書きかえるとすぐ反映されます）</legend>
 <input id="sname" style="width:100%;text-align:left;padding:0 10px">
 <div class="row" style="margin-top:8px"><button id="snew">＋ 新しく作る</button><button id="sdel">削除</button></div></fieldset>
 <fieldset id="plan"><legend>時間割（右の数字は分。開始時刻を入れると、その時刻に自動で始まります。空欄なら前が終わってすぐ）</legend>
-<ol id="list"></ol><div class="row"><button id="add">＋ 行を追加</button></div></fieldset>
+<ol id="list"></ol><div class="row"><button id="add">＋ 行を追加</button></div>
+<p id="state" role="status" style="margin:12px 0 6px;text-align:center;font-size:13px"></p>
+<div class="row"><button id="keep">保存</button><button id="undo">元に戻す</button></div></fieldset>
 <fieldset id="ints"><legend>何分ごとに読み上げるか</legend>
 <div class="row" style="margin-bottom:12px"><button data-e="0">なし</button><button data-e="1">1分ごと</button><button data-e="5">5分ごと</button><button data-e="10">10分ごと</button></div>
 <div style="font-size:13px;color:var(--sub);margin-bottom:6px">指定した残り時間でも読み上げる（いくつでも）</div>
 <div class="row" id="chips" style="display:grid;grid-template-columns:repeat(4,1fr)"></div>
 <div class="row" style="margin-top:8px;align-items:center"><input id="other" type="number" inputmode="numeric" min="1" max="299" aria-label="ほかの分数"><span>分</span><button id="addat">追加</button></div></fieldset>
+<fieldset><legend>知らせ方</legend>
+<div class="row"><button data-n="voice">声</button><button data-n="light">画面の光</button><button data-n="both">両方</button></div></fieldset>
 <fieldset><legend>声の種類</legend><select id="voice" aria-label="声の種類"></select></fieldset>
 <fieldset><legend>声の高さ</legend><div class="row"><button data-p="0.7">低め</button><button data-p="1">ふつう</button><button data-p="1.3">高め</button></div></fieldset>
 <fieldset><legend>話す速さ</legend><div class="row"><button data-r="0.8">ゆっくり</button><button data-r="1">ふつう</button><button data-r="1.2">はやめ</button></div></fieldset>
-<button id="test">声をテストする</button>
+<button id="test">知らせ方をテストする</button>
 <small>開始と終了は必ずおしらせします。画面は点けたまま使ってください。</small>
 <dialog id="ready" aria-labelledby="rh"><h2 id="rh">開始前の確認</h2>
 <ul><li id="when" style="display:list-item" hidden></li><li style="display:list-item">通知を止めましたか？（おやすみモードか機内モード）</li>
@@ -166,8 +193,32 @@ let sets=[{name:'模擬テスト1',plan,step}],cur=0;
 try{const s=JSON.parse(localStorage.getItem('mts'));if(s&&s.sets.length){sets=s.sets;cur=sets[s.cur]?s.cur:0;({plan,step}=sets[cur])}}catch(e){}
 let i=0,left=plan[0].m*60,end=0,id=0,started=false,done=false,lock=null,next=[],wait=false;
 // x.t("HH:MM")があればその時刻、過ぎていればすぐ始める
+let up={every:10,goal:0},acc=0,t0=0,lastMin=0,goalSaid=false;
+try{Object.assign(up,JSON.parse(localStorage.getItem('mtu')))}catch(e){}
 let mode=plan.some(x=>x.t)?'time':'list',one={m:10,step:{every:0,at:[5,1]}};
 try{mode=localStorage.getItem('mtm')||mode;Object.assign(one,JSON.parse(localStorage.getItem('mt1')))}catch(e){}
+const fmt=m=>m<60?`${m}分です。`:m%60?`${Math.floor(m/60)}時間${m%60}分です。`:`${m/60}時間です。`;
+const elapsed=()=>acc+(id?(Date.now()-t0)/1000:0);
+function drawUp(){const el=elapsed(),s=Math.floor(el),h=Math.floor(s/3600),m=Math.floor(s/60)%60;
+  $('#now').textContent='経過時間';$('#now').classList.remove('w');
+  $('#time').textContent=(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0');$('#time').style.fontSize=h?'clamp(56px,19vw,96px)':'';
+  $('#nxt').textContent=up.goal?`目標 ${up.goal}分`:`${up.every}分ごとに声でお知らせ`;
+  const g=(up.goal||up.every)*60,p=up.goal?Math.min(1,el/g):(el%g)/g,r=['u','k','s'].includes(bar)?1-p:p;
+  $('#bar').style.setProperty('--r',r);if(bar==='s')$('#pal').querySelectorAll('span').forEach((e,k)=>e.style.opacity=Math.max(.1,Math.min(1,r*10-k)));
+  $('#fill').style.setProperty('--c',up.goal&&p>=1?'var(--warn)':'var(--go)')}
+function tickUp(){const el=elapsed(),mins=Math.floor(el/60);let msg='';
+  if(up.goal&&!goalSaid&&el>=up.goal*60){goalSaid=true;lastMin=Math.max(lastMin,mins);msg='目標の'+fmt(up.goal)}
+  else if(mins>lastMin){lastMin=mins;if(mins%up.every===0)msg=fmt(mins)}
+  if(msg)say(msg);drawUp()}
+function goUp(){if(id){acc=elapsed();stop();say('一時停止します');ui();return}
+  const fresh=!started;started=true;t0=Date.now();lastMin=Math.floor(acc/60);goalSaid=up.goal>0&&acc>=up.goal*60;
+  id=setInterval(tick,200);awake();say(fresh?`カウントアップを開始します。${up.every}分ごとにお知らせします。`:'再開します');ui()}
+function upui(){document.querySelectorAll('[data-u]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.u===up.every));
+  $('#upe').value=up.every;$('#upg').value=up.goal;try{localStorage.setItem('mtu',JSON.stringify(up))}catch(e){}}
+function setUp(k,v){up[k]=k==='every'?Math.min(180,Math.max(1,Math.round(v)||1)):Math.min(600,Math.max(0,Math.round(v)||0));upui();reset()}
+document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>setUp('every',+b.dataset.u));
+$('#upe').onchange=e=>setUp('every',+e.target.value);$('#upg').onchange=e=>setUp('goal',+e.target.value);
+stepper($('#upe'));stepper($('#upg'));
 function at(x,base){if(mode!=='time'||!x.t)return base;const d=new Date(base),[h,m]=x.t.split(':');d.setHours(+h,+m,0,0);return Math.max(base,d.getTime())}
 const rest=x=>x.n.includes('休憩');
 let vo={name:'',p:1,r:1};
@@ -187,10 +238,14 @@ function chips(){const c=cfg(),on=c.at,el=$('#chips');el.innerHTML='';
     b.textContent=k+'分';b.setAttribute('aria-pressed',on.includes(k));
     b.onclick=()=>{step={every:c.every,at:on.includes(k)?on.filter(x=>x!==k):[...on,k]};ui()};el.append(b)})}
 const opening=x=>mode==='one'?`タイマーを開始します。${x.m}分です。`:rest(x)?`${x.n}です。${x.m}分間です。`:`${x.n}を始めてください。時間は${x.m}分です。`;
-function say(t){$('#said').textContent='🔊 '+t;if(!('speechSynthesis'in window)){$('#said').textContent=t+'（このブラウザは音声に対応していません）';return}
+let how='voice';try{how=localStorage.getItem('mtn')||how}catch(e){}
+function flash(){const f=$('#flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go')}
+function say(t){const quiet=how==='light';$('#said').textContent=(quiet?'💡 ':'🔊 ')+t;
+  if(how!=='voice'&&!/^(一時停止|再開)/.test(t))flash();
+  if(quiet){if('speechSynthesis'in window)speechSynthesis.cancel();return}if(!('speechSynthesis'in window)){$('#said').textContent=t+'（このブラウザは音声に対応していません）';return}
   speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';const v=jaVoices().find(v=>v.voiceURI===vo.name);if(v)u.voice=v;u.pitch=vo.p;u.rate=vo.r;speechSynthesis.speak(u)}
 const hm=d=>d.getHours()+':'+String(d.getMinutes()).padStart(2,'0');
-function draw(){const c=plan[i],s=Math.ceil(left),h=Math.floor(s/3600),m=Math.floor(s/60)%60,total=c.m*60;
+function draw(){if(mode==='up')return drawUp();const c=plan[i],s=Math.ceil(left),h=Math.floor(s/3600),m=Math.floor(s/60)%60,total=c.m*60;
   $('#now').textContent=done?(mode==='one'?'終了':'すべて終了'):wait?`${c.n} の開始まで`:c.n;
   $('#time').textContent=(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0');
   $('#nxt').textContent=mode==='one'?'':done?'お疲れさまでした':plan[i+1]?`次は ${plan[i+1].n}（${plan[i+1].m}分）`:'これで最後です';
@@ -203,22 +258,31 @@ function times(){const now=Date.now();let t=now;
 let peeking=0;
 document.addEventListener('click',e=>{const b=document.body.classList;if(!id||!b.contains('run')||e.target.closest('button,dialog'))return;
   clearTimeout(peeking);if(b.toggle('peek'))peeking=setTimeout(()=>b.remove('peek'),5000)});
-function ui(){$('#ticks').innerHTML=marks(plan[i].m).map(k=>`<i style="--x:${k/plan[i].m}"></i>`).join('');
+function ui(){$('#ticks').innerHTML=mode==='up'?'':marks(plan[i].m).map(k=>`<i style="--x:${k/plan[i].m}"></i>`).join('');
   chips();$('#bar').classList.toggle('run',!!id);
   const running=started&&!done,b=document.body.classList;if(running&&!b.contains('run'))scrollTo(0,0);
   b.toggle('run',running);clearTimeout(peeking);b.toggle('peek',running&&!id);
   document.querySelectorAll('#list li').forEach((li,k)=>li.classList.toggle('now',started&&!done&&k===i));
   $('#start').textContent=id?'一時停止':done?'もう一度':started?'再開':'開始';
-  $('#modes').disabled=$('#single').disabled=$('#plan').disabled=$('#ints').disabled=$('#manage').disabled=$('#test-set').disabled=started&&!done;
+  $('#modes').disabled=$('#upset').disabled=$('#single').disabled=$('#plan').disabled=$('#ints').disabled=$('#manage').disabled=$('#test-set').disabled=started&&!done;
   if(mode==='one'){one={m:plan[0].m,step};try{localStorage.setItem('mt1',JSON.stringify(one))}catch(e){}}
-  else{sets[cur].plan=plan;sets[cur].step=step;save()}times();draw()}
+  else if(mode!=='up')mark();times();draw()}
 function save(){try{localStorage.setItem('mts',JSON.stringify({sets,cur}))}catch(e){}}
 let armed=0;
 function disarm(){clearTimeout(armed);armed=0;$('#sdel').textContent='削除'}
 function names(){const el=$('#set');el.innerHTML='';sets.forEach((x,k)=>el.add(new Option(x.name,k)));el.value=cur;$('#sname').value=sets[cur].name;$('#sdel').disabled=sets.length<2}
-function load(){disarm();const single=mode==='one';
-  if(single){plan=[{n:'タイマー',m:one.m}];step=one.step;$('#onem').value=one.m}else({plan,step}=sets[cur]);
-  $('#single').hidden=!single;$('#test-set').hidden=$('#manage').hidden=$('#plan').hidden=single;
+// 保存前の変更は draft に控え、「保存」で確定する
+const copy=o=>JSON.parse(JSON.stringify({plan:o.plan,step:o.step}));
+function key(o){let c=o.step;if(Array.isArray(c))c={every:0,at:c};else if(typeof c!=='object')c=c?{every:c,at:[1]}:{every:0,at:[5,1]};
+  return JSON.stringify([o.plan.map(x=>[x.n,x.m,x.t||'']),c.every,[...c.at].sort((a,b)=>a-b)])}
+function mark(){const x=sets[cur],dirty=key({plan,step})!==key(x);if(dirty)x.draft=copy({plan,step});else delete x.draft;save();
+  $('#keep').disabled=$('#undo').disabled=!dirty;$('#keep').textContent='保存';
+  $('#state').textContent=dirty?'● まだ保存していない変更があります':'✓ 保存済み';$('#state').style.color=dirty?'var(--end)':'var(--sub)'}
+$('#keep').onclick=()=>{Object.assign(sets[cur],copy({plan,step}));delete sets[cur].draft;ui();$('#state').textContent=`✓ 「${sets[cur].name}」を保存しました`};
+$('#undo').onclick=()=>{delete sets[cur].draft;load()};
+function load(){disarm();const single=mode==='one',upm=mode==='up';
+  if(upm){plan=[{n:'カウントアップ',m:1}];step={every:0,at:[]};upui()}else if(single){plan=[{n:'タイマー',m:one.m}];step=one.step;$('#onem').value=one.m}else({plan,step}=copy(sets[cur].draft||sets[cur]));
+  $('#single').hidden=!single;$('#test-set').hidden=$('#manage').hidden=$('#plan').hidden=single||upm;$('#upset').hidden=!upm;$('#ints').hidden=upm;
   $('#plan legend').textContent=mode==='time'?'時間割と開始時刻（右の数字は分。時刻が空欄の科目は前が終わってすぐ）':'時間割（右の数字は分。上から順に自動で進みます）';
   $('#list').className=mode==='time'?'':'seq';
   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
@@ -233,13 +297,38 @@ $('#sname').onchange=e=>{sets[cur].name=e.target.value.trim()||'名前なし';na
 $('#snew').onclick=()=>{sets.push({name:'新しい模擬テスト',plan:plan.map(x=>({...x})),step});open_(sets.length-1);$('#sname').select()};
 $('#sdel').onclick=()=>{if(!armed){$('#sdel').textContent='もう一度押すと削除';armed=setTimeout(disarm,4000);return}
   sets.splice(cur,1);open_(0)};
+// 開始時刻は行の位置に残し、科目と時間を移動する
+function move(from,to){if(to<0||to>=plan.length||from===to)return;const times=plan.map(x=>x.t);
+  plan.splice(to,0,...plan.splice(from,1));plan.forEach((x,k)=>x.t=times[k]||'');list();reset()}
+// ≡ をつまんで上下に動かす（指・マウス共通）。端に近づくと画面も送る
+function grip(li,k){const h=li.querySelector('.grip');let y0=null,to=k;
+  const clear=()=>[...$('#list').children].forEach(e=>e.classList.remove('before','after'));
+  h.onpointerdown=e=>{y0=e.pageY;to=k;h.setPointerCapture(e.pointerId);li.classList.add('drag')};
+  h.onpointermove=e=>{if(y0===null)return;li.style.transform=`translateY(${e.pageY-y0}px)`;
+    if(e.clientY<60)scrollBy(0,-10);else if(e.clientY>innerHeight-60)scrollBy(0,10);
+    const rows=[...$('#list').children];to=rows.filter((r,n)=>n!==k&&r.getBoundingClientRect().top+r.offsetHeight/2<e.clientY).length;
+    clear();if(to!==k)rows[to].classList.add(to<k?'before':'after')};
+  const end=ok=>{if(y0===null)return;y0=null;li.style.transform='';li.classList.remove('drag');clear();if(ok)move(k,to)};
+  h.onpointerup=()=>end(true);h.onpointercancel=()=>end(false);
+  h.onkeydown=e=>{const d={ArrowUp:-1,ArrowDown:1}[e.key];if(!d)return;e.preventDefault();move(k,k+d);$('#list').children[k+d]?.querySelector('.grip').focus()}}
+// 数字欄に ▲▼ を付ける（直接入力はそのまま）。押し続けると連続で増減する
+function stepper(inp){const w=document.createElement('span');w.className='stp';inp.before(w);w.append(inp);
+  const mk=(t,d,l)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-label',l);let t1=0,t2=0;
+    const go=()=>{const lo=inp.min===''?1:+inp.min,hi=+inp.max||999;inp.value=Math.min(hi,Math.max(lo,(Math.round(+inp.value)||lo)+d));inp.dispatchEvent(new Event('change'))};
+    const off=()=>{clearTimeout(t1);clearInterval(t2)};
+    b.onpointerdown=e=>{e.preventDefault();go();t1=setTimeout(()=>{t2=setInterval(go,90)},450)};
+    b.onpointerup=b.onpointerleave=b.onpointercancel=off;
+    b.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
+    w.append(b);return b};
+  mk('▲',1,'1分増やす');mk('▼',-1,'1分減らす')}
 function list(){$('#list').innerHTML='';plan.forEach((x,k)=>{const li=document.createElement('li');
-  li.innerHTML=`<input class="n" id="n${k}" aria-label="科目名"><input class="m" id="m${k}" type="number" inputmode="numeric" min="1" max="300" aria-label="分"><button class="del" aria-label="この行を削除">×</button><div class="at"><label for="t${k}">開始</label><input class="t" id="t${k}" type="time"><button class="clr">消す</button><time></time></div>`;
-  const [n,m,t]=li.querySelectorAll('input');n.value=x.n;m.value=x.m;t.value=x.t||'';
+  li.innerHTML=`<button class="grip" aria-label="並べ替え（つまんで移動）">≡</button><input class="n" id="n${k}" aria-label="科目名"><input class="m" id="m${k}" type="number" inputmode="numeric" min="1" max="300" aria-label="分"><button class="del" aria-label="この行を削除">×</button><div class="at"><label for="t${k}">開始</label><input class="t" id="t${k}" type="time"><button class="clr">消す</button><time></time></div>`;
+  const [n,m,t]=li.querySelectorAll('input');stepper(m);n.value=x.n;m.value=x.m;t.value=x.t||'';
   t.onchange=()=>{x.t=t.value;reset()};
   li.querySelector('.clr').onclick=()=>{t.value=x.t='';reset()};
   n.onchange=()=>{x.n=n.value.trim()||'科目';reset()};
   m.onchange=()=>{x.m=Math.min(300,Math.max(1,Math.round(+m.value)||1));m.value=x.m;reset()};
+  grip(li,k);
   li.querySelector('.del').onclick=()=>{if(plan.length>1){plan.splice(k,1);list();reset()}};
   $('#list').append(li)})}
 function wk(on){const w=$('#wake');w.hidden=!id;w.style.color=on?'var(--go)':'var(--end)';
@@ -247,8 +336,8 @@ function wk(on){const w=$('#wake');w.hidden=!id;w.style.color=on?'var(--go)':'va
 async function awake(){try{const l=await navigator.wakeLock.request('screen');if(!id){l.release();return}
   lock=l;wk(true);l.addEventListener('release',()=>{if(lock===l)wk(false)})}catch(e){wk(false)}}
 function stop(){clearInterval(id);id=0;try{lock&&lock.release()}catch(e){}lock=null;$('#wake').hidden=true}
-function reset(){stop();i=0;left=plan[0].m*60;started=done=wait=false;if('speechSynthesis'in window)speechSynthesis.cancel();$('#said').textContent='白い線のところで声が流れます';ui()}
-function tick(){const now=Date.now();let msg='',moved=false;
+function reset(){stop();acc=0;lastMin=0;goalSaid=false;i=0;left=plan[0].m*60;started=done=wait=false;if('speechSynthesis'in window)speechSynthesis.cancel();$('#said').textContent=mode==='up'?`${up.every}分ごとに声で知らせます`:'白い線のところで声が流れます';ui()}
+function tick(){if(mode==='up')return tickUp();const now=Date.now();let msg='',moved=false;
   while(now>=end){const c=plan[i];moved=true;
     if(wait){wait=false;end+=c.m*60000;next=marks(c.m);msg=opening(c);continue}
     const bye=mode==='one'?'時間です。':rest(c)?`${c.n}は終わりです。`:`やめてください。${c.n}は終了です。`;
@@ -259,7 +348,7 @@ function tick(){const now=Date.now();let msg='',moved=false;
   left=(end-now)/1000;let hit=0;while(next.length&&left<=next[0]*60)hit=next.shift();
   if(hit)msg=(moved?msg:'')+`残り${hit}分です。`;
   if(msg)say(msg);if(moved)ui();else draw()}
-const go=()=>{if(id){tick();if(!id)return;stop();say('一時停止します');ui();return}
+const go=()=>{if(mode==='up')return goUp();if(id){tick();if(!id)return;stop();say('一時停止します');ui();return}
   if(done)reset();const fresh=!started;started=true;const now=Date.now();let msg=fresh?opening(plan[i]):'再開します';
   if(fresh&&at(plan[i],now)>now)wait=true;
   if(wait){end=at(plan[i],now);left=(end-now)/1000;next=[];msg=`${plan[i].n}は${hm(new Date(end))}に始まります。`;
@@ -290,7 +379,10 @@ document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{bar=b.dataset.b;
 let mono=0;try{mono=+localStorage.getItem('mtc')||0}catch(e){}
 function mui(){document.body.classList.toggle('mono',!!mono);document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.c===mono))}
 document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{mono=+b.dataset.c;mui();try{localStorage.setItem('mtc',mono)}catch(e){}});
-mui();bui();voices();vui();load();
+function nui(){document.querySelectorAll('[data-n]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n===how))}
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{how=b.dataset.n;nui();try{localStorage.setItem('mtn',how)}catch(e){}say('残り5分です')});
+nui();mui();bui();voices();vui();stepper($('#onem'));
+load();
 </script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body></html>
